@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PowerShell Backup Plan Generator — build a tested backup script</title>
+<meta name="description" content="Generate a ready-to-run PowerShell backup script with robocopy, versioned snapshots, retention and a scheduled task.">
+<style>
+  :root{
+    --bg:#f4f6fb; --panel:#ffffff; --line:#e2e7f0; --line-2:#eef1f7;
+    --text:#18202e; --muted:#63718a; --accent:#2563eb; --accent-soft:#eff4ff;
+    --ok:#0f9d58; --warn:#b45309; --bad:#dc2626;
+    --code-bg:#0f172a; --code-text:#dbe4f3;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1240px;margin:0 auto;padding:26px 22px 50px}
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:22px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:40px;height:40px;border-radius:11px;background:#18202e;color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:700}
+  h1{font-size:19px;margin:0;letter-spacing:-.2px}
+  .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .pill{font-size:12px;color:var(--muted);border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;font-family:var(--mono)}
+  .layout{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:18px;align-items:start}
+  @media (max-width:980px){.layout{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  .card + .card{margin-top:14px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 14px;font-weight:700}
+  label.f{display:block;font-size:12.5px;color:#46536a;margin-bottom:6px;font-weight:550}
+  input[type=text],input[type=number],input[type=time],select,textarea{
+    width:100%;background:#fbfcfe;border:1px solid var(--line);color:var(--text);border-radius:9px;
+    padding:9px 11px;font-family:var(--sans);font-size:14px;outline:none;transition:.14s
+  }
+  textarea{font-family:var(--mono);font-size:13px;resize:vertical;min-height:86px;line-height:1.6}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .field{margin-bottom:14px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#f1f4fa;border:1px solid var(--line);padding:4px;border-radius:10px}
+  .seg button{border:0;background:transparent;font-family:inherit;font-size:12.5px;color:var(--muted);padding:7px 6px;border-radius:7px;cursor:pointer;transition:.12s}
+  .seg button:hover{color:var(--text)}
+  .seg button.on{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.12)}
+  .check{display:flex;align-items:flex-start;gap:9px;font-size:13.5px;color:#35415a;margin-bottom:9px;cursor:pointer}
+  .check input{margin:3px 0 0}
+  .err{color:var(--bad);font-size:12.5px;margin-top:6px}
+  .hidden{display:none!important}
+  .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:-4px -4px 14px}
+  .tab{border:0;background:transparent;font-family:inherit;font-size:13.5px;color:var(--muted);padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tab.on{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+  .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:9px;padding:8px 13px;font-size:13px;font-family:inherit;cursor:pointer;transition:.12s}
+  .btn:hover{border-color:#c8d2e4;background:#f8fafd}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#1d54d0}
+  .btn.sm{padding:6px 10px;font-size:12.5px}
+  .codehead{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111c33;border:1px solid #1e2c48;border-bottom:0;border-radius:12px 12px 0 0;padding:9px 12px}
+  .fname{font-family:var(--mono);font-size:12.5px;color:#93a7c8;display:flex;align-items:center;gap:8px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#34d399;display:inline-block}
+  pre.code{margin:0;background:var(--code-bg);color:var(--code-text);border:1px solid #1e2c48;border-radius:0 0 12px 12px;padding:14px 16px;font-family:var(--mono);font-size:12.5px;line-height:1.62;max-height:640px;overflow:auto;tab-size:4}
+  pre.code::-webkit-scrollbar{width:10px;height:10px}
+  pre.code::-webkit-scrollbar-thumb{background:#243352;border-radius:8px}
+  .k{color:#7dd3fc}
+  .s{color:#a5e3a5}
+  .c{color:#64748b;font-style:italic}
+  .v{color:#fcd34d}
+  .p{color:#c4b5fd}
+  .plan h3{font-size:13.5px;margin:16px 0 6px;color:#22304a}
+  .plan h3:first-child{margin-top:0}
+  .plan ol,.plan ul{margin:0;padding-left:20px;font-size:13.5px;color:#3a465e}
+  .plan li{margin-bottom:5px}
+  .kv{display:grid;grid-template-columns:180px 1fr;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13.5px}
+  .kv > div{padding:9px 12px;border-bottom:1px solid var(--line-2)}
+  .kv > div:nth-child(odd){background:#fafbfe;color:var(--muted)}
+  .kv > div:nth-last-child(-n+2){border-bottom:0}
+  .note{background:var(--accent-soft);border:1px solid #d6e3ff;color:#1e3a8a;border-radius:10px;padding:11px 13px;font-size:13px;margin-top:12px}
+  .warnbox{background:#fffbeb;border:1px solid #fde68a;color:#7c4a03;border-radius:10px;padding:11px 13px;font-size:13px;margin-top:12px}
+  footer{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#8b97ab;font-size:12px}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:#18202e;color:#fff;padding:9px 16px;border-radius:9px;font-size:13px;opacity:0;transition:.2s;pointer-events:none}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">PS</div>
+      <div>
+        <h1>PowerShell Backup Plan Generator</h1>
+        <div class="sub">Describe the backup job, get a ready-to-run script with retention and a scheduled task</div>
+      </div>
+    </div>
+    <div class="pill">robocopy · snapshots · retention · Task Scheduler</div>
+  </header>
+
+  <div class="layout">
+    <!-- FORM -->
+    <div>
+      <div class="card">
+        <h2>Job</h2>
+        <div class="field">
+          <label class="f" for="jobName">Job name</label>
+          <input type="text" id="jobName" value="Nightly File Server Backup" spellcheck="false">
+          <div class="err hidden" id="errJob"></div>
+        </div>
+        <div class="field">
+          <label class="f" for="sources">Source folders (one per line)</label>
+          <textarea id="sources" spellcheck="false">D:\Shares\Finance
+D:\Shares\Projects</textarea>
+          <div class="err hidden" id="errSources"></div>
+        </div>
+        <div class="field">
+          <label class="f" for="dest">Destination root</label>
+          <input type="text" id="dest" value="E:\Backups\FileServer" spellcheck="false">
+          <div class="err hidden" id="errDest"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Method</h2>
+        <div class="seg" id="methodSeg">
+          <button type="button" data-m="snapshots" class="on">Snapshots</button>
+          <button type="button" data-m="mirror">Mirror</button>
+          <button type="button" data-m="zip">Zip archive</button>
+        </div>
+        <div class="note" id="methodNote"></div>
+      </div>
+
+      <div class="card">
+        <h2>Schedule and retention</h2>
+        <div class="grid2 field">
+          <div>
+            <label class="f" for="freq">Frequency</label>
+            <select id="freq">
+              <option value="daily" selected>Every day</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+          <div>
+            <label class="f" for="atTime">Start time</label>
+            <input type="time" id="atTime" value="01:30">
+          </div>
+        </div>
+        <div class="field hidden" id="daysWrap">
+          <label class="f">Days</label>
+          <div class="grid3">
+            <select id="day1"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select>
+            <select id="day2"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option selected>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select>
+            <select id="day3"><option value="">—</option><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select>
+          </div>
+        </div>
+        <div class="grid2 field">
+          <div>
+            <label class="f" for="keep">Restore points to keep</label>
+            <input type="number" id="keep" min="1" max="90" value="7">
+          </div>
+          <div>
+            <label class="f" for="retries">Retries per file</label>
+            <input type="number" id="retries" min="0" max="10" value="2">
+          </div>
+        </div>
+        <div class="field">
+          <label class="f" for="logDir">Log folder</label>
+          <input type="text" id="logDir" value="E:\Backups\logs" spellcheck="false">
+        </div>
+        <label class="check"><input type="checkbox" id="withTask" checked> Include the scheduled-task registration block</label>
+        <label class="check"><input type="checkbox" id="withVerify"> Log every copied file (robocopy /V)</label>
+        <div class="err hidden" id="errForm"></div>
+      </div>
+    </div>
+
+    <!-- OUTPUT -->
+    <div>
+      <div class="card">
+        <div class="tabs">
+          <button class="tab on" data-tab="script">Script</button>
+          <button class="tab" data-tab="plan">Plan summary</button>
+        </div>
+
+        <div id="pane-script">
+          <div class="toolbar" style="margin-bottom:10px">
+            <button class="btn primary sm" id="copyBtn" type="button">Copy script</button>
+            <button class="btn sm" id="dlBtn" type="button">Download .ps1</button>
+            <span class="pill" id="sizePill" style="margin-left:auto">—</span>
+          </div>
+          <div class="codehead">
+            <div class="fname"><span class="dot"></span><span id="fileName">backup-job.ps1</span></div>
+            <div class="fname">PowerShell 5.1+</div>
+          </div>
+          <pre class="code" id="code"></pre>
+        </div>
+
+        <div id="pane-plan" class="plan hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div>PowerShell Backup Plan Generator · the script runs on the server, the plan is built here</div>
+    <div>© Hazem Saleh</div>
+  </footer>
+</div>
+<div class="toast" id="toast">Copied</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var state = { method:"snapshots" };
+  var els = {
+    jobName: document.getElementById("jobName"),
+    sources: document.getElementById("sources"),
+    dest: document.getElementById("dest"),
+    freq: document.getElementById("freq"),
+    atTime: document.getElementById("atTime"),
+    daysWrap: document.getElementById("daysWrap"),
+    day1: document.getElementById("day1"),
+    day2: document.getElementById("day2"),
+    day3: document.getElementById("day3"),
+    keep: document.getElementById("keep"),
+    retries: document.getElementById("retries"),
+    logDir: document.getElementById("logDir"),
+    withTask: document.getElementById("withTask"),
+    withVerify: document.getElementById("withVerify"),
+    code: document.getElementById("code"),
+    fileName: document.getElementById("fileName"),
+    sizePill: document.getElementById("sizePill"),
+    plan: document.getElementById("pane-plan"),
+    methodNote: document.getElementById("methodNote")
+  };
+
+  var methodNotes = {
+    snapshots: "Every run copies into a new timestamped folder, so an older restore point is never overwritten. Retention deletes the oldest folders.",
+    mirror: "One destination kept identical to the source (robocopy /MIR). Deletions in the source are mirrored to the backup — fast, but there is only one restore point.",
+    zip: "Each source folder is compressed into a timestamped .zip per run. Smaller on disk, slower on very large folders."
+  };
+
+  document.querySelectorAll("#methodSeg button").forEach(function(b){
+    b.addEventListener("click", function(){
+      state.method = b.getAttribute("data-m");
+      document.querySelectorAll("#methodSeg button").forEach(function(x){ x.classList.toggle("on", x === b); });
+      render();
+    });
+  });
+
+  Object.keys(els).forEach(function(k){
+    var el = els[k];
+    if(el && el.addEventListener && el.tagName !== "PRE"){
+      el.addEventListener("input", render);
+      el.addEventListener("change", render);
+    }
+  });
+
+  function slug(s){
+    return (s || "backup-job").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48) || "backup-job";
+  }
+  function q(s){ return "'" + String(s).replace(/'/g, "''") + "'"; }
+  function pad(n){ return (n<10?"0":"") + n; }
+  function timeLabel(t){
+    var p = (t || "01:30").split(":");
+    var h = parseInt(p[0],10), m = parseInt(p[1],10);
+    if(isNaN(h)) h = 1; if(isNaN(m)) m = 0;
+    return pad(h) + ":" + pad(m);
+  }
+
+  function validate(){
+    var errors = {job:"", sources:"", dest:"", form:""};
+    if(!els.jobName.value.trim()) errors.job = "Give the job a name.";
+    var srcs = els.sources.value.split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean);
+    if(!srcs.length) errors.sources = "Add at least one source folder.";
+    var badSrc = srcs.filter(function(s){ return !/^([a-zA-Z]:\\|\\\\)/.test(s); });
+    if(badSrc.length) errors.sources = "Use full Windows paths (C:\\folder or \\\\server\\share): " + badSrc[0];
+    var d = els.dest.value.trim();
+    if(!d) errors.dest = "Add a destination root.";
+    else if(!/^([a-zA-Z]:\\|\\\\)/.test(d)) errors.dest = "Destination must be a full Windows path (C:\\folder or \\\\server\\share).";
+    var keep = parseInt(els.keep.value,10);
+    if(isNaN(keep) || keep < 1 || keep > 90) errors.form = "Restore points must be between 1 and 90.";
+    if(!/^\d{1,2}:\d{2}$/.test(els.atTime.value || "")) errors.form = "Pick a start time (HH:MM).";
+    if(state.method !== "mirror" && !els.logDir.value.trim()) errors.form = "Set a log folder.";
+    ["errJob","errSources","errDest","errForm"].forEach(function(id){
+      var el = document.getElementById(id);
+      var key = id.replace("err","").toLowerCase();
+      if(errors[key]){ el.textContent = errors[key]; el.classList.remove("hidden"); }
+      else { el.textContent = ""; el.classList.add("hidden"); }
+    });
+    return !errors.job && !errors.sources && !errors.dest && !errors.form;
+  }
+
+  function buildConfig(){
+    var srcs = els.sources.value.split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean);
+    var freq = els.freq.value;
+    var days = [];
+    if(freq === "weekly"){
+      [els.day1.value, els.day2.value, els.day3.value].forEach(function(d){ if(d && days.indexOf(d) === -1) days.push(d); });
+      if(!days.length) days = ["Monday"];
+    }
+    return {
+      jobName: els.jobName.value.trim() || "Backup Job",
+      sources: srcs,
+      dest: els.dest.value.trim(),
+      logDir: els.logDir.value.trim() || (els.dest.value.trim() + "\\logs"),
+      method: state.method,
+      freq: freq,
+      days: days,
+      at: timeLabel(els.atTime.value),
+      keep: Math.max(1, Math.min(90, parseInt(els.keep.value,10) || 7)),
+      retries: Math.max(0, Math.min(10, parseInt(els.retries.value,10) || 0)),
+      withTask: els.withTask.checked,
+      withVerify: els.withVerify.checked
+    };
+  }
+
+  /* ---------------- script generation ---------------- */
+  function generate(c){
+    var L = [];
+    var isSnap = c.method === "snapshots";
+    var isZip = c.method === "zip";
+    var isMirror = c.method === "mirror";
+
+    L.push("<#");
+    L.push(".SYNOPSIS");
+    L.push("    " + c.jobName + " — automated backup job.");
+    L.push(".DESCRIPTION");
+    if(isMirror){
+      L.push("    Mirrors " + c.sources.length + " source folder(s) into " + c.dest + " with robocopy /MIR.");
+    } else if(isZip){
+      L.push("    Compresses " + c.sources.length + " source folder(s) into a timestamped .zip under " + c.dest + ",");
+      L.push("    then keeps the newest " + c.keep + " archives.");
+    } else {
+      L.push("    Copies " + c.sources.length + " source folder(s) into a timestamped folder under " + c.dest + ",");
+      L.push("    then keeps the newest " + c.keep + " restore points.");
+    }
+    L.push("    Runs " + (c.freq === "weekly" ? "weekly on " + c.days.join(", ") : "every day") + " at " + c.at + ".");
+    L.push(".PARAMETER DryRun");
+    L.push("    Print every action without copying, deleting or registering anything. Use it to check the plan first.");
+    L.push(".EXAMPLE");
+    L.push("    .\\" + slug(c.jobName) + ".ps1 -DryRun");
+    L.push(".EXAMPLE");
+    L.push("    .\\" + slug(c.jobName) + ".ps1");
+    L.push(".NOTES");
+    L.push("    Generated " + new Date().toISOString().slice(0,10) + ". Run the scheduled task under an account that can read");
+    L.push("    every source and write the destination. Test a restore before relying on it.");
+    L.push("#>");
+    L.push("");
+    L.push("[CmdletBinding()]");
+    L.push("param(");
+    L.push("    [switch]$DryRun");
+    L.push(")");
+    L.push("");
+    L.push("#region Configuration");
+    L.push("$JobName      = " + q(c.jobName));
+    L.push("$Sources      = @(");
+    c.sources.forEach(function(s, i){
+      L.push("    " + q(s) + (i < c.sources.length - 1 ? "" : ""));
+    });
+    L.push(")");
+    L.push("$Destination  = " + q(c.dest));
+    L.push("$LogDirectory = " + q(c.logDir));
+    if(!isMirror) L.push("$KeepCount    = " + c.keep);
+    L.push("$RetryCount   = " + c.retries);
+    L.push("$RetryWaitSec = 30");
+    L.push("#endregion");
+    L.push("");
+    L.push("$ErrorActionPreference = 'Stop'");
+    L.push("$started  = Get-Date");
+    L.push("$runId    = $started.ToString('yyyy-MM-dd_HHmm')");
+    if(!isMirror) L.push("$snapshot = Join-Path $Destination $runId");
+    L.push("$logSafe  = ($JobName -replace '[^\\w\\-]', '_')");
+    L.push("$logFile  = Join-Path $LogDirectory ('{0}-{1}.log' -f $logSafe, $started.ToString('yyyyMMdd-HHmm'))");
+    L.push("");
+    L.push("function Write-Log {");
+    L.push("    param(");
+    L.push("        [Parameter(Mandatory)][string]$Message,");
+    L.push("        [ValidateSet('INFO','WARN','ERROR')][string]$Level = 'INFO'");
+    L.push("    )");
+    L.push("    $line = '{0} [{1}] {2}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $Level, $Message");
+    L.push("    Write-Host $line");
+    L.push("    if (-not $DryRun) { Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8 }");
+    L.push("}");
+    L.push("");
+    L.push("function Get-SourceLeaf {");
+    L.push("    param([Parameter(Mandatory)][string]$Path)");
+    L.push("    $trimmed = $Path -replace '[\\\\/]+$', ''");
+    L.push("    return [System.IO.Path]::GetFileName($trimmed)");
+    L.push("}");
+    L.push("");
+    L.push("function Test-Prerequisites {");
+    L.push("    if (-not $DryRun -and -not (Test-Path -LiteralPath $Destination -PathType Container)) {");
+    L.push("        throw \"Destination '$Destination' does not exist. Create it or fix the path.\"");
+    L.push("    }");
+    L.push("    if (-not $DryRun -and -not (Test-Path -LiteralPath $LogDirectory -PathType Container)) {");
+    L.push("        New-Item -ItemType Directory -Path $LogDirectory -Force | Out-Null");
+    L.push("    }");
+    L.push("    $missing = $Sources | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Container) }");
+    L.push("    if ($missing) { throw \"Source not found: $($missing -join ', ')\" }");
+    if(c.method === "zip"){
+      L.push("    if (-not (Get-Command Compress-Archive -ErrorAction SilentlyContinue)) {");
+      L.push("        throw 'Compress-Archive is missing. It ships with PowerShell 5.1 on Windows.'");
+      L.push("    }");
+    }
+    if(!isZip){
+      L.push("    if (-not (Get-Command robocopy.exe -ErrorAction SilentlyContinue)) {");
+      L.push("        throw 'robocopy.exe not found. It ships with Windows; check PATH.'");
+      L.push("    }");
+    }
+    L.push("}");
+    L.push("");
+
+    if(!isZip){
+      L.push("function Invoke-Robocopy {");
+      L.push("    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Target)");
+      L.push("    $roboArgs = @($Source, $Target) + $RobocopyOptions");
+      L.push("    Write-Log ('robocopy ' + ($roboArgs -join ' '))");
+      L.push("    if ($DryRun) { return 0 }");
+      L.push("    & robocopy.exe @roboArgs | Out-Null");
+      L.push("    $code = $LASTEXITCODE");
+      L.push("    # robocopy: 0-7 mean success with different copy states, 8 and above mean failure");
+      L.push("    if ($code -ge 8) { throw \"robocopy failed with exit code $code on '$Source'\" }");
+      L.push("    return $code");
+      L.push("}");
+      L.push("");
+      var roboOpts = ["/COPY:DAT", "/DCOPY:T", "/R:" + c.retries, "/W:30", "/NP", "/NFL", "/NDL", "/XJ"];
+      if(isMirror) roboOpts.unshift("/MIR"); else roboOpts.unshift("/E");
+      if(c.withVerify) roboOpts.push("/V");
+      L.push("$RobocopyOptions = @(");
+      for(var oi = 0; oi < roboOpts.length; oi += 5){
+        var group = roboOpts.slice(oi, oi + 5).map(function(o){ return "'" + o + "'"; });
+        L.push("    " + group.join(", ") + (oi + 5 < roboOpts.length ? "," : ""));
+      }
+      L.push(")");
+      L.push("");
+    }
+
+    if(isZip){
+      L.push("function New-ArchiveSnapshot {");
+      L.push("    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Target)");
+      L.push("    $name = (Get-SourceLeaf -Path $Source) + '_' + $runId + '.zip'");
+      L.push("    $zip  = Join-Path $Target $name");
+      L.push("    Write-Log \"Compress-Archive $Source -> $zip\"");
+      L.push("    if ($DryRun) { return }");
+      L.push("    Compress-Archive -LiteralPath $Source -DestinationPath $zip -CompressionLevel Optimal -Force");
+      L.push("}");
+      L.push("");
+    }
+
+    if(!isMirror){
+      L.push("function Remove-OldRestorePoints {");
+      L.push("    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][int]$Keep)");
+      L.push("    if ($Keep -lt 1) { return }");
+      if(isZip){
+        L.push("    # one restore point = one run, so archives from the same run stay together");
+        L.push("    $items = Get-ChildItem -LiteralPath $Root -Filter '*.zip' -File |");
+        L.push("        Where-Object { $_.Name -match '_\\d{4}-\\d{2}-\\d{2}_\\d{4}\\.zip$' }");
+        L.push("    $runs  = $items | Group-Object { if ($_.Name -match '_(\\d{4}-\\d{2}-\\d{2}_\\d{4})\\.zip$') { $Matches[1] } } |");
+        L.push("        Sort-Object Name -Descending");
+      } else {
+        L.push("    $items = Get-ChildItem -LiteralPath $Root -Directory |");
+        L.push("        Where-Object { $_.Name -match '^\\d{4}-\\d{2}-\\d{2}_\\d{4}$' } |");
+        L.push("        Sort-Object Name -Descending");
+        L.push("    $runs  = $items");
+      }
+      L.push("    $stale = $runs | Select-Object -Skip $Keep");
+      L.push("    foreach ($run in $stale) {");
+      if(isZip){
+        L.push("        foreach ($file in $run.Group) {");
+        L.push("            Write-Log \"Pruning $($file.Name)\"");
+        L.push("            if (-not $DryRun) { Remove-Item -LiteralPath $file.FullName -Force }");
+        L.push("        }");
+      } else {
+        L.push("        Write-Log \"Pruning restore point $($run.Name)\"");
+        L.push("        if (-not $DryRun) { Remove-Item -LiteralPath $run.FullName -Recurse -Force }");
+      }
+      L.push("    }");
+      L.push("    $kept = ($runs | Measure-Object).Count - ($stale | Measure-Object).Count");
+      L.push("    Write-Log ('Restore points kept: ' + $kept + ' of ' + ($runs | Measure-Object).Count)");
+      L.push("}");
+      L.push("");
+    }
+
+    L.push("try {");
+    L.push("    Write-Log \"=== $JobName starting (run $runId) ===\"");
+    L.push("    Write-Log ('Sources: ' + ($Sources -join '; '))");
+    L.push("    Write-Log \"Destination: $Destination\"");
+    L.push("    Test-Prerequisites");
+    if(isMirror){
+      L.push("    foreach ($source in $Sources) {");
+      L.push("        $target = Join-Path $Destination (Get-SourceLeaf -Path $source)");
+      L.push("        if (-not $DryRun) { New-Item -ItemType Directory -Path $target -Force | Out-Null }");
+      L.push("        $null = Invoke-Robocopy -Source $source -Target $target");
+      L.push("    }");
+    } else if(isZip){
+      L.push("    if (-not $DryRun) { New-Item -ItemType Directory -Path $Destination -Force | Out-Null }");
+      L.push("    foreach ($source in $Sources) {");
+      L.push("        New-ArchiveSnapshot -Source $source -Target $Destination");
+      L.push("    }");
+      L.push("    Remove-OldRestorePoints -Root $Destination -Keep $KeepCount");
+    } else {
+      L.push("    if (-not $DryRun) { New-Item -ItemType Directory -Path $snapshot -Force | Out-Null }");
+      L.push("    foreach ($source in $Sources) {");
+      L.push("        $target = Join-Path $snapshot (Get-SourceLeaf -Path $source)");
+      L.push("        $null = Invoke-Robocopy -Source $source -Target $target");
+      L.push("    }");
+      L.push("    Remove-OldRestorePoints -Root $Destination -Keep $KeepCount");
+    }
+    L.push("    $elapsed = (Get-Date) - $started");
+    L.push("    Write-Log ('Backup finished in {0:hh\\:mm\\:ss}' -f $elapsed)");
+    L.push("    Write-Log \"=== $JobName finished ===\"");
+    L.push("    exit 0");
+    L.push("}");
+    L.push("catch {");
+    L.push("    Write-Log $_.Exception.Message 'ERROR'");
+    L.push("    Write-Log \"=== $JobName failed ===\" 'ERROR'");
+    L.push("    exit 1");
+    L.push("}");
+    L.push("");
+
+    if(c.withTask){
+      L.push("#region Scheduled task");
+      L.push("# Register the job once, on the server that runs it. Re-running replaces the existing task.");
+      L.push("$taskName = 'Backup - " + c.jobName.replace(/'/g,"''") + "'");
+      L.push("$action   = New-ScheduledTaskAction -Execute 'powershell.exe' `");
+      L.push("    -Argument ('-NoProfile -ExecutionPolicy Bypass -File \"{0}\"' -f $PSCommandPath)");
+      if(c.freq === "weekly"){
+        L.push("$trigger  = New-ScheduledTaskTrigger -Weekly -DaysOfWeek " + c.days.join(",") + " -At '" + c.at + "'");
+      } else {
+        L.push("$trigger  = New-ScheduledTaskTrigger -Daily -At '" + c.at + "'");
+      }
+      L.push("$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd `");
+      L.push("    -ExecutionTimeLimit (New-TimeSpan -Hours 6) -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 15)");
+      L.push("Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings `");
+      L.push("    -RunLevel Highest -User 'SYSTEM' -Force | Out-Null");
+      L.push("Write-Host \"Scheduled task '$taskName' registered: " + (c.freq === "weekly" ? c.days.join(", ") : "daily") + " at " + c.at + "\"");
+      L.push("#endregion");
+      L.push("");
+    }
+    return L.join("\n");
+  }
+
+  /* ---------------- highlighting ---------------- */
+  function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function highlight(src){
+    var text = esc(src);
+    var re = /(&lt;#[\s\S]*?#&gt;)|(#[^\n]*)|('[^'\n]*')|("[^"\n]*")|(\$[A-Za-z_][A-Za-z0-9_:]*)|(\b(?:function|param|try|catch|finally|throw|return|if|elseif|else|foreach|for|while|in|exit|switch|begin|process|end)\b)|(\b[A-Z][a-z]+-[A-Z][A-Za-z]+\b)/g;
+    return text.replace(re, function(m, block, line, s1, s2, v, kw, cmd){
+      if(block) return '<span class="c">' + block + '</span>';
+      if(line)  return '<span class="c">' + line + '</span>';
+      if(s1)    return '<span class="s">' + s1 + '</span>';
+      if(s2)    return '<span class="s">' + s2 + '</span>';
+      if(v)     return '<span class="v">' + v + '</span>';
+      if(kw)    return '<span class="k">' + kw + '</span>';
+      if(cmd)   return '<span class="p">' + cmd + '</span>';
+      return m;
+    });
+  }
+
+  /* ---------------- plan ---------------- */
+  function renderPlan(c){
+    var isMirror = c.method === "mirror";
+    var h = [];
+    h.push("<h3>What this job does</h3><ol>");
+    h.push("<li>Checks that every source folder exists, and creates the log folder if it is missing.</li>");
+    if(isMirror){
+      h.push("<li>Mirrors each source into <code>" + esc(c.dest) + "\\&lt;folder&gt;</code> with robocopy /MIR — the destination always matches the source.</li>");
+      h.push("<li>Stops and exits with code 1 if robocopy returns 8 or higher (real errors); 0-7 are normal copy states.</li>");
+    } else if(c.method === "zip"){
+      h.push("<li>Compresses each source into <code>" + esc(c.dest) + "\\&lt;folder&gt;_yyyy-MM-dd_HHmm.zip</code>.</li>");
+      h.push("<li>Deletes all but the newest " + c.keep + " archives in that folder.</li>");
+    } else {
+      h.push("<li>Creates a new restore point folder <code>" + esc(c.dest) + "\\yyyy-MM-dd_HHmm\\</code> and copies each source into it.</li>");
+      h.push("<li>Deletes the oldest restore points beyond the newest " + c.keep + ".</li>");
+    }
+    h.push("<li>Writes every step to <code>" + esc(c.logDir) + "\\&lt;job&gt;-yyyyMMdd-HHmm.log</code> and exits 0 on success, 1 on failure.</li>");
+    h.push("</ol>");
+
+    h.push("<h3>Settings</h3><div class='kv'>");
+    var rows = [
+      ["Method", c.method === "snapshots" ? "Versioned snapshots (robocopy /E)" : c.method === "mirror" ? "Mirror (robocopy /MIR)" : "Zip archive per run"],
+      ["Sources", c.sources.length + " folder(s)"],
+      ["Destination", c.dest],
+      ["Schedule", (c.freq === "weekly" ? "Weekly: " + c.days.join(", ") : "Daily") + " at " + c.at],
+      ["Retention", isMirror ? "Not applicable — one live copy" : "Newest " + c.keep + " restore point(s)"],
+      ["Retries per file", c.retries],
+      ["Log", c.logDir],
+      ["Verbose file logging", c.withVerify && !isMirror ? "On (robocopy /V)" : "Off"],
+      ["Scheduled task", c.withTask ? "Registered as SYSTEM, highest privileges, starts when available" : "Not included"]
+    ];
+    rows.forEach(function(r){ h.push("<div>" + esc(r[0]) + "</div><div>" + esc(r[1]) + "</div>"); });
+    h.push("</div>");
+
+    h.push("<h3>Before you schedule it</h3><ul>");
+    h.push("<li>Run <code>.\\" + slug(c.jobName) + ".ps1 -DryRun</code> on the server first — it prints every path and command without copying anything.</li>");
+    h.push("<li>The task runs as SYSTEM, so the account needs read access on the sources and write access on the destination; change <code>-User</code> if it should run as a service account.</li>");
+    if(!isMirror) h.push("<li>Retention keeps " + c.keep + " restore points. Space per run depends on how much data changes, so check free space on the destination drive before the first run.</li>");
+    if(isMirror) h.push("<li>Mirror mode copies deletions. If files disappear from the source by mistake, they disappear from the backup on the next run.</li>");
+    h.push("<li>Test a restore from one restore point before you depend on the job.</li>");
+    h.push("</ul>");
+    h.push("<div class='note'>The generated script is plain PowerShell 5.1+ with no modules to install: robocopy and Task Scheduler ship with Windows.</div>");
+    if(c.method === "zip") h.push("<div class='warnbox'>Compress-Archive holds the whole archive in memory while it writes. For folders above roughly 2 GB, snapshot mode is faster and safer.</div>");
+    els.plan.innerHTML = h.join("");
+  }
+
+  /* ---------------- render ---------------- */
+  function render(){
+    els.daysWrap.classList.toggle("hidden", els.freq.value !== "weekly");
+    els.methodNote.textContent = methodNotes[state.method];
+    var ok = validate();
+    var c = buildConfig();
+    var script = generate(c);
+    els.code.innerHTML = highlight(script);
+    els.fileName.textContent = slug(c.jobName) + ".ps1";
+    els.sizePill.textContent = (script.split("\n").length) + " lines · " + Math.round(script.length/1024 * 10)/10 + " KB";
+    renderPlan(c);
+    window.__script = ok ? script : script;
+    window.__fname = slug(c.jobName) + ".ps1";
+  }
+
+  var toast = document.getElementById("toast"), tt;
+  function say(m){ toast.textContent = m; toast.classList.add("show"); clearTimeout(tt); tt = setTimeout(function(){ toast.classList.remove("show"); }, 1500); }
+
+  document.getElementById("copyBtn").addEventListener("click", function(){
+    var text = window.__script || "";
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ say("Script copied"); }, function(){ say("Copy blocked by browser"); });
+    } else {
+      var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand("copy"); say("Script copied"); }catch(e){ say("Copy failed"); }
+      document.body.removeChild(ta);
+    }
+  });
+  document.getElementById("dlBtn").addEventListener("click", function(){
+    var blob = new Blob([window.__script || ""], {type:"text/plain;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = window.__fname || "backup-job.ps1";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+    say("Downloaded " + a.download);
+  });
+
+  document.querySelectorAll(".tab").forEach(function(t){
+    t.addEventListener("click", function(){
+      document.querySelectorAll(".tab").forEach(function(x){ x.classList.toggle("on", x === t); });
+      var on = t.getAttribute("data-tab");
+      document.getElementById("pane-script").classList.toggle("hidden", on !== "script");
+      document.getElementById("pane-plan").classList.toggle("hidden", on !== "plan");
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
